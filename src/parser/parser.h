@@ -36,8 +36,9 @@ namespace parser {
             }
         }
 
+    private:
         engine::Predicate parsePredicate();
-        std::vector<engine::Literal> parseTerms();
+        std::vector<engine::Term> parseTerms();
 
     public:
         Parser(const std::vector<Token>& tokens) : tokens(tokens), current_index(0) {}

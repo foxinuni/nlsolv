@@ -22,6 +22,6 @@ namespace engine {
             knowledge_base.clear();
         }
 
-        void solveByResolution(const Predicate& query, bool verbose = false);
+        bool solveByResolution(const Predicate& query, bool verbose = false);
     };
 }

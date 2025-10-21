@@ -28,8 +28,9 @@ int main(int argc, char* argv[]) {
 
             // 2. Determine if it's a query or clause
             bool is_query = false;
-            engine::Clause clause = parser.parseClause(is_query);
+            engine::Clause clause = parser.parseClause(is_query); // is_query is taken by reference here
 
+            // 3. Handle clause or query
             if (!is_query) {
                 // Add clause to knowledge base
                 knowledge_base.push_back(clause);
@@ -48,7 +49,13 @@ int main(int argc, char* argv[]) {
                 const engine::Predicate& query_predicate = clause.getPredicates()[0];
                 std::cout << "Processing query: " << query_predicate.toString() << std::endl;
 
-                engine.solveByResolution(query_predicate, true);
+                bool result = engine.solveByResolution(query_predicate, true);
+                if (result) {
+                    std::printf("The query inserted is true based on the knowledge base.\n");
+                } else {
+                    std::printf("The query inserted is false based on the knowledge base.\n");
+                }
+
                 return 0;
             }
         } catch (const std::exception& e) {

@@ -3,7 +3,7 @@
 #include <iostream>
 
 namespace engine {
-    void Engine::solveByResolution(const Predicate& query, bool verbose) {
+    bool Engine::solveByResolution(const Predicate& query, bool verbose) {
         if (verbose) {
             std::printf("Starting resolution for query: %s\n", query.toString().c_str());
         }
@@ -20,11 +20,11 @@ namespace engine {
         
         // Add existing clauses with standardized variables
         for (const auto& clause : knowledge_base) {
-            clauses.insert(Clause(clause.getPredicates(), clause_num++));
+            clauses.insert(clause);
         }
         
         // Add negated query with standardized variables
-        clauses.insert(Clause(negated_query.getPredicates(), clause_num++));
+        clauses.insert(negated_query);
         
         if (verbose) {
             std::printf("Initial Knowledge Base (with standardized variables):\n");
@@ -38,97 +38,42 @@ namespace engine {
         bool new_clause_added;
         do {
             new_clause_added = false;
+            
             std::set<Clause> new_clauses;
 
+            // Try to resolve each pair of clauses
             for (auto it1 = clauses.begin(); it1 != clauses.end(); ++it1) {
                 for (auto it2 = std::next(it1); it2 != clauses.end(); ++it2) {
-                    const Clause& clause1 = *it1;
-                    const Clause& clause2 = *it2;
+                    const Clause& c1 = *it1;
+                    const Clause& c2 = *it2;
 
-                    for (const auto& pred1 : clause1.getPredicates()) {
-                        for (const auto& pred2 : clause2.getPredicates()) {
-                            if (pred1.isComplementary(pred2)) {
-                                Substitution substitution;
-                                if (pred1.unifyWith(pred2, substitution)) {
-                                    // Verbose: show which clauses and predicates are being resolved
-                                    if (verbose) {
-                                        std::printf("Resolving:\n  %s\nwith\n  %s\n on literals:\n  %s\n  %s\n",
-                                            clause1.toString().c_str(),
-                                            clause2.toString().c_str(),
-                                            pred1.toString().c_str(),
-                                            pred2.toString().c_str());
-                                    }
+                    std::vector<Clause> resolvents = c1.resolveWith(c2);
 
-                                    Clause resolvent({});
-                                    
-                                    // Add all predicates from clause1 except the resolved literal, applying the substitution
-                                    for (const auto& p : clause1.getPredicates()) {
-                                        if (!(p == pred1)) {
-                                            Predicate new_pred = p;
-                                            new_pred.applySubstitution(substitution);
-                                            resolvent.addPredicate(new_pred);
-                                        }
-                                    }
+                    for (const auto& resolvent : resolvents) {
+                        // If the resolvent is empty, we've derived a contradiction
+                        if (resolvent.getPredicates().empty()) {
+                            if (verbose) {
+                                std::printf("Derived empty clause from:\n  %s\n  %s\n", c1.toString().c_str(), c2.toString().c_str());
+                                std::printf("Empty clause derived. Query is entailed by the knowledge base.\n");
+                            }
 
-                                    // Add all predicates from clause2 except the resolved literal, applying the substitution
-                                    for (const auto& p : clause2.getPredicates()) {
-                                        if (!(p == pred2)) {
-                                            Predicate new_pred = p;
-                                            new_pred.applySubstitution(substitution);
-                                            resolvent.addPredicate(new_pred);
-                                        }
-                                    }
+                            return true;
+                        }
 
-                                    // Remove trivial tautologies: if resolvent contains a predicate and its complement, skip it
-                                    bool is_tautology = false;
-                                    const auto& res_preds = resolvent.getPredicates();
-                                    for (size_t i = 0; i < res_preds.size() && !is_tautology; ++i) {
-                                        for (size_t j = i + 1; j < res_preds.size(); ++j) {
-                                            if (res_preds[i].isComplementary(res_preds[j])) {
-                                                is_tautology = true;
-                                                break;
-                                            }
-                                        }
-                                    }
-                                    if (is_tautology) {
-                                        if (verbose) {
-                                            std::printf("Discarded tautological resolvent: %s\n", resolvent.toString().c_str());
-                                        }
-                                        continue;
-                                    }
+                        // If the resolvent is new, add it to the set of new clauses
+                        if (clauses.find(resolvent) == clauses.end() && new_clauses.find(resolvent) == new_clauses.end()) {
+                            new_clauses.insert(resolvent);
+                            new_clause_added = true;
 
-                                    // Optionally detect empty clause (contradiction)
-                                    if (resolvent.getPredicates().empty()) {
-                                        if (verbose) {
-                                            std::printf("Derived empty clause. Query is entailed.\n");
-                                        }
-                                        return;
-                                    }
-
-                                    // Create a new clause with standardized variables
-                                    Clause standardized_resolvent(resolvent.getPredicates(), clause_num++);
-                                    
-                                    // Avoid inserting duplicates
-                                    if (new_clauses.find(standardized_resolvent) == new_clauses.end() &&
-                                        clauses.find(standardized_resolvent) == clauses.end()) {
-                                        new_clauses.insert(standardized_resolvent);
-                                        new_clause_added = true;
-                                        if (verbose) {
-                                            std::printf("Derived new clause: %s\n", standardized_resolvent.toString().c_str());
-                                        }
-                                    }
-                                } else {
-                                    if (verbose) {
-                                        std::printf("Failed to unify %s and %s\n", pred1.toString().c_str(), pred2.toString().c_str());
-                                    }
-                                }
+                            if (verbose) {
+                                std::printf("New clause derived (%d): %s\n", clause_num++, resolvent.toString().c_str());
                             }
                         }
                     }
                 }
             }
-
-            clauses.insert(new_clauses.begin(), new_clauses.end());
         } while (new_clause_added);
+
+        return false;
     }
 }
