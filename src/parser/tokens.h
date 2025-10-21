@@ -1,8 +1,7 @@
 #pragma once
 
-#include "engine/types.h"
-
-#include <set>
+#include <string>
+#include <vector>
 
 namespace parser {
     enum class TokenType {

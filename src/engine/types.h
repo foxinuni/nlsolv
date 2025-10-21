@@ -3,8 +3,6 @@
 #include <string>
 #include <vector>
 #include <map>
-#include <memory>
-#include <set>
 
 namespace engine {
     class Term;
@@ -78,7 +76,9 @@ namespace engine {
 
         // Comparison operators (for use in maps and sets)
         bool operator<(const Predicate& other) const {
-            return name < other.name || (name == other.name && terms < other.terms);
+            if (is_negated != other.is_negated) return is_negated < other.is_negated;
+            if (name != other.name) return name < other.name;
+            return terms < other.terms;
         }
 
         bool operator==(const Predicate& other) const {

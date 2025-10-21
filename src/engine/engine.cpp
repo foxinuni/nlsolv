@@ -54,7 +54,13 @@ namespace engine {
                         if (resolvent.getPredicates().empty()) {
                             if (verbose) {
                                 std::printf("Derived empty clause from:\n  %s\n  %s\n", c1.toString().c_str(), c2.toString().c_str());
-                                std::printf("Empty clause derived. Query is entailed by the knowledge base.\n");
+                                std::printf("Empty clause derived. Query is entailed by the knowledge base.\n\n");
+
+                                std::printf("Expanded knowledge base:\n");
+                                for (const auto& clause : clauses) {
+                                    std::printf("  %s\n", clause.toString().c_str());
+                                }
+                                std::cout << std::endl;
                             }
 
                             return true;
@@ -71,6 +77,10 @@ namespace engine {
                         }
                     }
                 }
+            }
+
+            for (auto &nc : new_clauses) {
+                clauses.insert(nc);
             }
         } while (new_clause_added);
 

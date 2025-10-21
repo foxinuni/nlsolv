@@ -1,12 +1,15 @@
 #include "engine/types.h"
 
 #include <atomic>
+#include <cstdint>
+#include <algorithm>
 
 namespace engine {
     // Helper functions declarations
     bool occursIn(const Term& term, const std::string& var);
     void composeSubstitution(Substitution& substitution, const std::string& var, const Term& term);
     bool unifyVarWith(const std::string& var, const Term& term, Substitution& substitution);
+    bool checkAndSanitize(Clause& clause);
 
     // Term methods
     Term Term::applySubstitution(const Substitution& substitution) const {
@@ -94,24 +97,22 @@ namespace engine {
 
     Clause Clause::standardizeApart() const {
         static std::atomic<std::int64_t> discriminator{0};
+        const auto tag = discriminator.fetch_add(1, std::memory_order_relaxed);
 
         Substitution substitution;
-        int var_counter = 0;
+        // int var_counter = 0;
 
         for (const auto& predicate : predicates) {
             for (const auto& term : predicate.getTerms()) {
                 if (term.isVariable()) {
                     std::string var_name = term.getName();
                     if (substitution.find(var_name) == substitution.end()) {
-                        std::string new_var_name = var_name + "_" + std::to_string(discriminator) + "_" + std::to_string(var_counter++);
+                        std::string new_var_name = var_name + "_" + std::to_string(tag);
                         substitution[var_name] = Term(new_var_name, true);
                     }
                 }
             }
         }
-
-        // Increment discriminator for next standardization
-        discriminator.fetch_add(1);
 
         // Apply the substitution to the clause
         return this->applySubstitution(substitution);
@@ -150,20 +151,8 @@ namespace engine {
                             }
                         }
 
-                        // Remove trivial tautologies: if resolvent contains a predicate and its complement, skip it
-                        // TODO: Check if this works
-                        bool is_tautology = false;
-                        const auto& res_preds = resolvent.getPredicates();
-                        for (size_t i = 0; i < res_preds.size() && !is_tautology; ++i) {
-                            for (size_t j = i + 1; j < res_preds.size(); ++j) {
-                                if (res_preds[i].isComplementary(res_preds[j])) {
-                                    is_tautology = true;
-                                    break;
-                                }
-                            }
-                        }
-
-                        if (!is_tautology) {
+                        // Remove duplicates and check for tautologies
+                        if (!checkAndSanitize(resolvent)) {
                             resolvents.push_back(resolvent);
                         }
                     }
@@ -243,6 +232,47 @@ namespace engine {
 
         composeSubstitution(substitution, var, term);
         return true;
+    }
+
+    /**
+     * Sanitizes the clause by removing duplicates and
+     * checks for tautologies (contrary predicates).
+     */
+    bool checkAndSanitize(Clause& clause) {
+        // Build a temporary vector with duplicates removed; if we find a tautology, abort.
+        std::vector<Predicate> tmp;
+
+        for (const auto& predicate : clause.getPredicates()) {
+            bool duplicate = false;
+
+            for (const auto& existing : tmp) {
+                // Tautology: P(args) and ~P(args) both present
+                const bool complementary = predicate.isComplementary(existing);
+                const bool same_args = (predicate.getTerms() == existing.getTerms());
+
+                if (complementary && same_args) {
+                    return true; // mark as tautological — caller will discard the whole clause
+                }
+
+                if (predicate == existing) {
+                    duplicate = true;
+                    break;
+                }
+            }
+
+            if (!duplicate) tmp.push_back(predicate);
+        }
+
+        // Canonical order for stable set comparisons: by (is_negated, name, terms)
+        std::sort(tmp.begin(), tmp.end(), [](const Predicate& a, const Predicate& b) {
+            if (a.isNegated() != b.isNegated()) return a.isNegated() < b.isNegated();
+            if (a.getName()    != b.getName())  return a.getName()    < b.getName();
+            return a.getTerms() <  b.getTerms();
+        });
+
+        // Rebuild the clause in canonical form
+        clause = Clause(tmp);
+        return false; // not tautological
     }
 
 }; // namespace engine
